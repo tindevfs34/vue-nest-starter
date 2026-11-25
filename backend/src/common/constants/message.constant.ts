@@ -1,10 +1,8 @@
 export const COMMON_MESSAGES = {
-  // ─── HTTP & System ───────────────────────────────────────────────────
   SYSTEM: {
     INTERNAL_SERVER_ERROR: 'Lỗi máy chủ nội bộ',
   },
 
-  // ─── Auth & Strategies ───────────────────────────────────────────────
   AUTH: {
     LOGIN_REQUIRED: 'Vui lòng đăng nhập',
     ACCOUNT_NOT_FOUND: 'Tài khoản không tồn tại',
@@ -17,7 +15,6 @@ export const COMMON_MESSAGES = {
       `Bạn cần một trong các quyền sau: ${permissions.join(', ')}`,
   },
 
-  // ─── Validation ──────────────────────────────────────────────────────
   VALIDATION: {
     ENTITY_NOT_FOUND: (entityName = 'Dữ liệu') => `Không tìm thấy ${entityName}`,
     NAME_ALREADY_EXISTS: 'Tên đã tồn tại',

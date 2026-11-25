@@ -32,7 +32,7 @@ cp .env.local.example .env
 ```
 
 > [!IMPORTANT]
-> The file **must be named `docker/.env`** (next to the compose files) because Compose interpolates `${MYSQL_*}` and `${S3_*}` from it for `mysql` and `minio`, while `backend`/`cms`/`web` also load `./.env`. Never copy `.env` between local and production — service hostnames differ (`mysql` / `backend` in local vs `test-mysql` / `test-backend` in production).
+> The file **must be named `docker/.env`** (next to the compose files) because Compose interpolates `${MYSQL_*}` and `${S3_*}` from it for `mysql` and `minio`, while `backend`/`cms`/`web` also load `./.env`. Never copy `.env` between local and production — service hostnames differ (`mysql` / `backend` in local vs `vue-nest-starter-mysql` / `vue-nest-starter-backend` in production).
 
 ### 2. Build & start
 
@@ -101,15 +101,15 @@ docker compose -f docker-compose.local.yml down -v
 
 ## 🚀 Running PRODUCTION
 
-`docker-compose.prod.yml` runs **test-mysql**, **test-backend**, **test-cms** (Nginx static SPA), and **test-web** (Nuxt 4 SSR). Service names are prefixed with `test-` so they never collide with other projects sharing the external `shared-gateway` network.
+`docker-compose.prod.yml` runs **vue-nest-starter-mysql**, **vue-nest-starter-backend**, **vue-nest-starter-cms** (Nginx static SPA), and **vue-nest-starter-web** (Nuxt 4 SSR). Service names are prefixed with `vue-nest-starter-` so they never collide with other projects sharing the external `shared-gateway` network.
 
-No service publishes host ports directly; `test-backend`, `test-cms`, and `test-web` join `shared-gateway` so your reverse proxy (Nginx / Traefik / Caddy...) routes traffic to them:
+No service publishes host ports directly; `vue-nest-starter-backend`, `vue-nest-starter-cms`, and `vue-nest-starter-web` join `shared-gateway` so your reverse proxy (Nginx / Traefik / Caddy...) routes traffic to them:
 
-| Service        | Upstream (on `shared-gateway`) | Notes                                                 |
-| -------------- | ------------------------------ | ----------------------------------------------------- |
-| Backend API    | `test-backend:3002`            | Also on `app-network` (reaches `test-mysql`)          |
-| CMS (Vue)      | `test-cms:80`                  | Static files served by Nginx                          |
-| Web (Nuxt SSR) | `test-web:3000`                | Also on `app-network` (SSR calls `test-backend:3002`) |
+| Service        | Upstream (on `shared-gateway`)  | Notes                                                             |
+| -------------- | ------------------------------- | ----------------------------------------------------------------- |
+| Backend API    | `vue-nest-starter-backend:3002` | Also on `app-network` (reaches `vue-nest-starter-mysql`)          |
+| CMS (Vue)      | `vue-nest-starter-cms:80`       | Static files served by Nginx                                      |
+| Web (Nuxt SSR) | `vue-nest-starter-web:3000`     | Also on `app-network` (SSR calls `vue-nest-starter-backend:3002`) |
 
 ### 1. Create the network shared with the reverse proxy (one-time)
 
@@ -136,15 +136,15 @@ cp .env.prod.example .env
 > [!WARNING]
 > In production, the backend **does not auto-create the bucket**. Create it on your S3 provider before starting.
 >
-> Also note that `VITE_*` variables are **embedded into the CMS bundle at build time** — changing `VITE_BASE_API` or `VITE_WEB_URL` requires rebuilding the `test-cms` image (`docker compose -f docker-compose.prod.yml up -d --build test-cms`).
+> Also note that `VITE_*` variables are **embedded into the CMS bundle at build time** — changing `VITE_BASE_API` or `VITE_WEB_URL` requires rebuilding the `vue-nest-starter-cms` image (`docker compose -f docker-compose.prod.yml up -d --build vue-nest-starter-cms`).
 
 ### 3. Build & start (and run migrations on first deploy)
 
-On a fresh database, run migrations before starting `test-backend` so startup seeders don't fail on missing tables:
+On a fresh database, run migrations before starting `vue-nest-starter-backend` so startup seeders don't fail on missing tables:
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d test-mysql
-docker compose -f docker-compose.prod.yml run --rm --build test-backend npx typeorm migration:run -d dist/database/data-source.js
+docker compose -f docker-compose.prod.yml up -d vue-nest-starter-mysql
+docker compose -f docker-compose.prod.yml run --rm --build vue-nest-starter-backend npx typeorm migration:run -d dist/database/data-source.js
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
@@ -152,14 +152,14 @@ For subsequent deploys (tables already exist):
 
 ```bash
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml exec test-backend npx typeorm migration:run -d dist/database/data-source.js
+docker compose -f docker-compose.prod.yml exec vue-nest-starter-backend npx typeorm migration:run -d dist/database/data-source.js
 ```
 
 ### 4. Verify
 
 ```bash
-docker compose -f docker-compose.prod.yml ps        # test-mysql, test-backend, test-cms, test-web should be (healthy)
-docker compose -f docker-compose.prod.yml logs -f test-backend test-web test-cms
+docker compose -f docker-compose.prod.yml ps        # vue-nest-starter-mysql, vue-nest-starter-backend, vue-nest-starter-cms, vue-nest-starter-web should be (healthy)
+docker compose -f docker-compose.prod.yml logs -f vue-nest-starter-backend vue-nest-starter-web vue-nest-starter-cms
 ```
 
 The backend healthcheck calls `http://localhost:3002/api/v1/health`.
@@ -168,15 +168,15 @@ The backend healthcheck calls `http://localhost:3002/api/v1/health`.
 
 ## 🛠️ Troubleshooting
 
-| Symptom                                                 | Cause / Fix                                                                                                                                     |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backend logs `ECONNREFUSED 127.0.0.1:3306`              | `DB_HOST` is set to `localhost`. Change it to `DB_HOST=mysql` (local) or `DB_HOST=test-mysql` (prod) in `docker/.env`.                          |
-| Backend logs `S3 access failed` on startup              | `S3_ENDPOINT` must be `http://minio:9000` (local). Also check that MinIO is healthy with `docker compose ... ps minio`.                         |
-| Uploaded images don't show in the browser               | `STORAGE_BASE_URL` must be a URL the browser can reach: `http://localhost:9000/<bucket>/`.                                                      |
-| CMS/Web API calls fail with CORS or connection errors   | `VITE_BASE_API` and `NUXT_PUBLIC_API_BASE_URL` must be `http://localhost:3002/api/v1` (the browser-side URL).                                   |
-| Web SSR gets no data (but the client side does)         | SSR code must use `runtimeConfig.apiBase` (`http://backend:3002/...` locally or `http://test-backend:3002/...` in prod), not `public.apiBase`.  |
-| `Cannot find module ...` after installing a new package | Re-run with `--build --renew-anon-volumes` (see Hot reload).                                                                                    |
-| Code changes don't trigger a reload (Windows)           | `CHOKIDAR_USEPOLLING=true` is already set. If it still doesn't reload, restart the service. For faster hot reload, keep the source inside WSL2. |
-| `port is already allocated`                             | Another app is using the port. Stop it or change the port mapping in the compose file.                                                          |
-| `the --mount option requires BuildKit`                  | Enable BuildKit by setting `DOCKER_BUILDKIT=1`, or update Docker.                                                                               |
-| `pull access denied for minio/minio`                    | MinIO removed its community images from Docker Hub. The compose file pins Chainguard's free build (`cgr.dev/chainguard/minio@sha256:...`).      |
+| Symptom                                                 | Cause / Fix                                                                                                                                                |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend logs `ECONNREFUSED 127.0.0.1:3306`              | `DB_HOST` is set to `localhost`. Change it to `DB_HOST=mysql` (local) or `DB_HOST=vue-nest-starter-mysql` (prod) in `docker/.env`.                         |
+| Backend logs `S3 access failed` on startup              | `S3_ENDPOINT` must be `http://minio:9000` (local). Also check that MinIO is healthy with `docker compose ... ps minio`.                                    |
+| Uploaded images don't show in the browser               | `STORAGE_BASE_URL` must be a URL the browser can reach: `http://localhost:9000/<bucket>/`.                                                                 |
+| CMS/Web API calls fail with CORS or connection errors   | `VITE_BASE_API` and `NUXT_PUBLIC_API_BASE_URL` must be `http://localhost:3002/api/v1` (the browser-side URL).                                              |
+| Web SSR gets no data (but the client side does)         | SSR code must use `runtimeConfig.apiBase` (`http://backend:3002/...` locally or `http://vue-nest-starter-backend:3002/...` in prod), not `public.apiBase`. |
+| `Cannot find module ...` after installing a new package | Re-run with `--build --renew-anon-volumes` (see Hot reload).                                                                                               |
+| Code changes don't trigger a reload (Windows)           | `CHOKIDAR_USEPOLLING=true` is already set. If it still doesn't reload, restart the service. For faster hot reload, keep the source inside WSL2.            |
+| `port is already allocated`                             | Another app is using the port. Stop it or change the port mapping in the compose file.                                                                     |
+| `the --mount option requires BuildKit`                  | Enable BuildKit by setting `DOCKER_BUILDKIT=1`, or update Docker.                                                                                          |
+| `pull access denied for minio/minio`                    | MinIO removed its community images from Docker Hub. The compose file pins Chainguard's free build (`cgr.dev/chainguard/minio@sha256:...`).                 |

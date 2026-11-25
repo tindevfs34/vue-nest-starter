@@ -9,9 +9,6 @@ import {
 } from 'typeorm';
 import { User } from '@/modules/users/entities/user.entity';
 
-/**
- * AuditLog — Lưu vết hoạt động và giám sát hệ thống (Monitoring & Audit - Lớp 8 ERD).
- */
 @Entity('audit_logs')
 export class AuditLog {
   @PrimaryGeneratedColumn('uuid')

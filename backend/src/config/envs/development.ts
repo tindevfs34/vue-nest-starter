@@ -1,12 +1,14 @@
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { join } from 'path';
 
+import { STORAGE_CONSTANTS } from '@/common/constants';
+
 export const config = {
   app: {
     port: parseInt(process.env.PORT || '3002', 10),
     cors_origin: process.env.CORS_ORIGIN || '*',
     storage_base_url:
-      process.env.STORAGE_BASE_URL || 'http://localhost:9000/test-bucket/',
+      process.env.STORAGE_BASE_URL || `http://localhost:9000/${STORAGE_CONSTANTS.DEFAULT_BUCKET}/`,
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'dev_secret_key',
@@ -63,7 +65,7 @@ export const config = {
       process.env.AWS_BUCKET ||
       process.env.MINIO_BUCKET_NAME ||
       process.env.S3_BUCKET_NAME ||
-      'test-bucket',
+      STORAGE_CONSTANTS.DEFAULT_BUCKET,
     endpoint:
       process.env.AWS_ENDPOINT ||
       process.env.MINIO_ENDPOINT ||

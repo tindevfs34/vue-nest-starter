@@ -14,10 +14,10 @@
           class="login-banner__content text-center pa-8 position-relative z-1"
         >
           <h2 class="text-h3 font-weight-bold text-white mb-3">
-            TOP REVIEW
+            CMS
           </h2>
           <p class="text-h6 text-white text-opacity-80">
-            Hệ thống quản trị nội dung và đánh giá chuyên nghiệp
+            Hệ thống quản trị nội dung chuyên nghiệp
           </p>
         </div>
       </v-col>

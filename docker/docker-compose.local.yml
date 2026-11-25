@@ -1,11 +1,11 @@
-name: vue-nest-starter
+name: ${PROJECT_NAME:?Run cp .env.local.example .env first}
+
 services:
   # ----------------------------------------
   # MySQL Database
   # ----------------------------------------
   mysql:
     image: mysql:8.4.13
-    container_name: test-mysql
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run cp .env.local.example .env first}
@@ -13,7 +13,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:?Run cp .env.local.example .env first}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run cp .env.local.example .env first}
     ports:
-      - "3306:3306"
+      - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./mysql/common.cnf:/etc/mysql/conf.d/01-common.cnf:ro
@@ -37,11 +37,10 @@ services:
     # To refresh if Chainguard rotates this digest:
     #   docker pull cgr.dev/chainguard/minio:latest && docker inspect --format='{{index .RepoDigests 0}}' cgr.dev/chainguard/minio:latest
     image: cgr.dev/chainguard/minio@sha256:7618b82bba99aadd77fcf59eb6cfd89b4b8b8e01ac796c474d57a1c1abf17e79
-    container_name: test-minio
     restart: unless-stopped
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # Web Console
+      - "${MINIO_API_PORT:-9000}:9000"       # S3 API
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"   # Web Console
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:?Run cp .env.local.example .env first}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?Run cp .env.local.example .env first}
@@ -64,11 +63,10 @@ services:
       context: ../backend
       dockerfile: Dockerfile
       target: development
-    container_name: test-backend-dev
     restart: unless-stopped
     env_file: ./.env
     ports:
-      - "3002:3002"
+      - "${BACKEND_PORT:-3002}:3002"
     volumes:
       # Mount source code for hot reload
       - ../backend:/app
@@ -93,11 +91,10 @@ services:
       context: ../cms
       dockerfile: Dockerfile
       target: development
-    container_name: test-cms-dev
     restart: unless-stopped
     env_file: ./.env
     ports:
-      - "5173:5173"
+      - "${CMS_PORT:-5173}:5173"
     volumes:
       - ../cms:/app
       - /app/node_modules
@@ -117,11 +114,10 @@ services:
       context: ../web
       dockerfile: Dockerfile
       target: development
-    container_name: test-web-dev
     restart: unless-stopped
     env_file: ./.env
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3000}:3000"
     volumes:
       - ../web:/app
       - /app/node_modules

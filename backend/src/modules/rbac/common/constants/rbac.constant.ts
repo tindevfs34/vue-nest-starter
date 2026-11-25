@@ -1,7 +1,3 @@
-/**
- * RBAC Module Error & Notification Messages (Tiếng Việt)
- * Complies with Backend Coding Guidelines Section 3: Constants & Enum
- */
 export const RBAC_MESSAGES = {
   // Permissions
   PERMISSION_NOT_FOUND: (id: string) => `Không tìm thấy quyền hạn với ID ${id}`,

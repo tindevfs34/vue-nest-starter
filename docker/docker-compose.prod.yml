@@ -1,13 +1,20 @@
-name: vue-nest-starter
+name: ${PROJECT_NAME:?PROJECT_NAME is required (cp .env.prod.example .env)}
+
+# NOTE (shared-gateway):
+# Backend, CMS and Web join the external "shared-gateway" network that other
+# projects also use. Docker DNS resolves BOTH the service name and the
+# container_name, so container_name is kept here as ${PROJECT_NAME}-<service>
+# to give every container a globally unique DNS name on that network.
+# Always reference containers by these unique names (nginx upstreams, NUXT_API_BASE, DB_HOST),
+# never by the short service name (mysql, backend, ...).
+
 services:
   # ----------------------------------------
   # MySQL Database
   # ----------------------------------------
-  # Service names are prefixed with "test-" to avoid DNS alias collisions
-  # on the external "shared-gateway" network shared with other projects.
-  test-mysql:
+  mysql:
     image: mysql:8.4.13
-    container_name: test-mysql
+    container_name: ${PROJECT_NAME}-mysql
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
@@ -37,12 +44,12 @@ services:
   # ----------------------------------------
   # Backend API (NestJS) — Production
   # ----------------------------------------
-  test-backend:
+  backend:
     build:
       context: ../backend
       dockerfile: Dockerfile
       target: production
-    container_name: test-backend
+    container_name: ${PROJECT_NAME}-backend
     restart: unless-stopped
     init: true
     env_file: ./.env
@@ -51,7 +58,7 @@ services:
     volumes:
       - ./data/backend-logs:/app/logs
     depends_on:
-      test-mysql:
+      mysql:
         condition: service_healthy
     networks:
       - app-network
@@ -65,7 +72,7 @@ services:
   # ----------------------------------------
   # CMS (Vue 3 + Vite -> Nginx) — Production
   # ----------------------------------------
-  test-cms:
+  cms:
     build:
       context: ../cms
       dockerfile: Dockerfile
@@ -76,7 +83,7 @@ services:
         VITE_BASE_API: ${VITE_BASE_API:?VITE_BASE_API is required}
         VITE_BASE_API_CLOUD: ${VITE_BASE_API_CLOUD:-}
         VITE_WEB_URL: ${VITE_WEB_URL:?VITE_WEB_URL is required}
-    container_name: test-cms
+    container_name: ${PROJECT_NAME}-cms
     restart: unless-stopped
     expose:
       - "80"
@@ -91,7 +98,7 @@ services:
   # ----------------------------------------
   # Web (Nuxt 4 SSR) — Production
   # ----------------------------------------
-  test-web:
+  web:
     build:
       context: ../web
       dockerfile: Dockerfile
@@ -99,21 +106,21 @@ services:
       args:
         NUXT_PUBLIC_API_BASE_URL: ${NUXT_PUBLIC_API_BASE_URL:?NUXT_PUBLIC_API_BASE_URL is required}
         NUXT_PUBLIC_APP_NAME: ${NUXT_PUBLIC_APP_NAME:-}
-    container_name: test-web
+    container_name: ${PROJECT_NAME}-web
     restart: unless-stopped
     init: true
     environment:
       NODE_ENV: production
       NUXT_HOST: 0.0.0.0
       NUXT_PORT: 3000
-      # SSR calls backend via project-specific service name (avoids shared-gateway alias collision)
-      NUXT_API_BASE: ${NUXT_API_BASE:-http://test-backend:3002/api/v1}
+      # SSR calls backend via its unique container name (avoids shared-gateway alias collision)
+      NUXT_API_BASE: ${NUXT_API_BASE:-http://${PROJECT_NAME}-backend:3002/api/v1}
       # Browser-side runtime override (Nuxt maps public.apiBase -> NUXT_PUBLIC_API_BASE)
       NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE_URL:?NUXT_PUBLIC_API_BASE_URL is required}
     expose:
       - "3000"
     depends_on:
-      test-backend:
+      backend:
         condition: service_healthy
     networks:
       - app-network
