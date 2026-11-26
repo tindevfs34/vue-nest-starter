@@ -26,7 +26,11 @@ export class AuthGuard implements CanActivate {
 
     try {
       const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
-      const user = await this.authService.getProfile(payload?.userId);
+      if (!payload?.userId || (payload.type && payload.type !== 'access')) {
+        throw new UnauthorizedException(COMMON_MESSAGES.AUTH.SESSION_EXPIRED);
+      }
+
+      const user = await this.authService.getProfile(payload.userId);
       if (!user) {
         throw new UnauthorizedException(COMMON_MESSAGES.AUTH.ACCOUNT_NOT_FOUND);
       }
@@ -38,9 +42,7 @@ export class AuthGuard implements CanActivate {
       if (error instanceof UnauthorizedException) {
         throw error;
       }
-      throw new UnauthorizedException(
-        COMMON_MESSAGES.AUTH.SESSION_EXPIRED,
-      );
+      throw new UnauthorizedException(COMMON_MESSAGES.AUTH.SESSION_EXPIRED);
     }
     return true;
   }

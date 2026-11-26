@@ -32,7 +32,7 @@ cp .env.local.example .env
 ```
 
 > [!IMPORTANT]
-> The file **must be named `docker/.env`** (next to the compose files) because Compose interpolates `${MYSQL_*}` and `${S3_*}` from it for `mysql` and `minio`, while `backend`/`cms`/`web` also load `./.env`. Never copy `.env` between local and production — service hostnames differ (`mysql` / `backend` in local vs `vue-nest-starter-mysql` / `vue-nest-starter-backend` in production).
+> The file **must be named `docker/.env`** (next to the compose files) because Compose interpolates `${MYSQL_*}` and `${S3_*}` from it for `mysql` and `minio`, while `backend`/`cms`/`web` also load `./.env`. Never copy `.env` between local and production — hostnames differ (service names `mysql` / `backend` in local vs container names `${PROJECT_NAME}-mysql` / `${PROJECT_NAME}-backend`, i.e. `vue-nest-starter-mysql` / `vue-nest-starter-backend`, in production).
 
 ### 2. Build & start
 
@@ -43,6 +43,7 @@ docker compose -f docker-compose.local.yml up -d --build
 ### 3. Run database migrations & seeds
 
 ```bash
+# docker compose -f docker-compose.local.yml exec backend npm run migration:generate -- src/database/migrations/InitDB
 docker compose -f docker-compose.local.yml exec backend npm run migration:run
 docker compose -f docker-compose.local.yml exec backend npm run seed:run
 ```
@@ -57,6 +58,23 @@ docker compose -f docker-compose.local.yml exec backend npm run seed:run
 | Swagger       | http://localhost:3002/api    |                                                                              |
 | MinIO Console | http://localhost:9001        | user/pass: `minioadmin` / `minioadmin`                                       |
 | MySQL         | `localhost:3306`             | app user `review_user` (`DB_PASSWORD`), admin `root` (`MYSQL_ROOT_PASSWORD`) |
+
+### 5. Install dependencies on the host (for the code editor only)
+
+Docker installs `node_modules` **inside the images**, so the apps run without `npm install` on your machine. However, your editor (VS Code, WebStorm...) type-checks the code on the **host** and cannot see the container's `node_modules`. Without this step, the editor shows errors such as `Cannot find module '@nestjs/jwt' or its corresponding type declarations` even though the containers run fine.
+
+Run once after cloning (from the repo root):
+
+```bash
+npm ci --prefix backend
+npm ci --prefix cms
+npm ci --prefix web
+```
+
+> [!NOTE]
+> The host `node_modules` is used **only by the editor**. Containers never use it: the anonymous volume `/app/node_modules` hides it, and `.dockerignore` excludes it from the build context. It is also git-ignored.
+>
+> On Windows PowerShell, if `npm` is blocked by the execution policy, use `npm.cmd` instead. If the editor still shows errors, run **TypeScript: Restart TS Server** from the Command Palette.
 
 ### Hot reload
 
@@ -101,9 +119,15 @@ docker compose -f docker-compose.local.yml down -v
 
 ## 🚀 Running PRODUCTION
 
-`docker-compose.prod.yml` runs **vue-nest-starter-mysql**, **vue-nest-starter-backend**, **vue-nest-starter-cms** (Nginx static SPA), and **vue-nest-starter-web** (Nuxt 4 SSR). Service names are prefixed with `vue-nest-starter-` so they never collide with other projects sharing the external `shared-gateway` network.
+`docker-compose.prod.yml` runs four services: **mysql**, **backend**, **cms** (Nginx static SPA), and **web** (Nuxt 4 SSR). Each service also gets a fixed `container_name` of `${PROJECT_NAME}-<service>` (with the default `PROJECT_NAME=vue-nest-starter`: `vue-nest-starter-mysql`, `vue-nest-starter-backend`, `vue-nest-starter-cms`, `vue-nest-starter-web`) so the DNS names never collide with other projects sharing the external `shared-gateway` network.
 
-No service publishes host ports directly; `vue-nest-starter-backend`, `vue-nest-starter-cms`, and `vue-nest-starter-web` join `shared-gateway` so your reverse proxy (Nginx / Traefik / Caddy...) routes traffic to them:
+> [!IMPORTANT]
+> Two kinds of names, two different uses:
+>
+> - **Service name** (`mysql`, `backend`, `cms`, `web`) → used in every `docker compose -f docker-compose.prod.yml ...` command (`up`, `exec`, `run`, `logs`, `restart`...).
+> - **Container name** (`vue-nest-starter-backend`, ...) → used as the network hostname (reverse proxy upstreams, `DB_HOST`, `NUXT_API_BASE`) and in plain `docker` commands (`docker logs vue-nest-starter-backend`, `docker exec -it vue-nest-starter-backend sh`).
+
+No service publishes host ports directly; `backend`, `cms`, and `web` join `shared-gateway` so your reverse proxy (Nginx / Traefik / Caddy...) routes traffic to them by container name:
 
 | Service        | Upstream (on `shared-gateway`)  | Notes                                                             |
 | -------------- | ------------------------------- | ----------------------------------------------------------------- |
@@ -136,15 +160,15 @@ cp .env.prod.example .env
 > [!WARNING]
 > In production, the backend **does not auto-create the bucket**. Create it on your S3 provider before starting.
 >
-> Also note that `VITE_*` variables are **embedded into the CMS bundle at build time** — changing `VITE_BASE_API` or `VITE_WEB_URL` requires rebuilding the `vue-nest-starter-cms` image (`docker compose -f docker-compose.prod.yml up -d --build vue-nest-starter-cms`).
+> Also note that `VITE_*` variables are **embedded into the CMS bundle at build time** — changing `VITE_BASE_API` or `VITE_WEB_URL` requires rebuilding the `cms` image (`docker compose -f docker-compose.prod.yml up -d --build cms`).
 
 ### 3. Build & start (and run migrations on first deploy)
 
-On a fresh database, run migrations before starting `vue-nest-starter-backend` so startup seeders don't fail on missing tables:
+On a fresh database, run migrations before starting `backend` so startup seeders don't fail on missing tables:
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d vue-nest-starter-mysql
-docker compose -f docker-compose.prod.yml run --rm --build vue-nest-starter-backend npx typeorm migration:run -d dist/database/data-source.js
+docker compose -f docker-compose.prod.yml up -d mysql
+docker compose -f docker-compose.prod.yml run --rm --build backend npx typeorm migration:run -d dist/database/data-source.js
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
@@ -152,17 +176,34 @@ For subsequent deploys (tables already exist):
 
 ```bash
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml exec vue-nest-starter-backend npx typeorm migration:run -d dist/database/data-source.js
+docker compose -f docker-compose.prod.yml exec backend npx typeorm migration:run -d dist/database/data-source.js
 ```
 
 ### 4. Verify
 
 ```bash
-docker compose -f docker-compose.prod.yml ps        # vue-nest-starter-mysql, vue-nest-starter-backend, vue-nest-starter-cms, vue-nest-starter-web should be (healthy)
-docker compose -f docker-compose.prod.yml logs -f vue-nest-starter-backend vue-nest-starter-web vue-nest-starter-cms
+docker compose -f docker-compose.prod.yml ps        # mysql and backend should be (healthy); cms and web should be running
+docker compose -f docker-compose.prod.yml logs -f backend web cms
 ```
 
-The backend healthcheck calls `http://localhost:3002/api/v1/health`.
+The backend healthcheck (defined in `backend/Dockerfile`) calls `http://127.0.0.1:3002/api/v1/health`; `web` waits for `backend` to be healthy before starting.
+
+### Useful commands
+
+```bash
+# Restart a single service
+docker compose -f docker-compose.prod.yml restart backend
+
+# Open a shell inside a container
+docker compose -f docker-compose.prod.yml exec backend sh
+
+# Open the MySQL CLI
+docker compose -f docker-compose.prod.yml exec mysql mysql -uroot -p
+
+# Same thing with plain docker, using the container name
+docker logs -f vue-nest-starter-backend
+docker exec -it vue-nest-starter-mysql mysql -uroot -p
+```
 
 ---
 

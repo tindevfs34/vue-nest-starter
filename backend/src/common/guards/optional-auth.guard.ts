@@ -21,8 +21,12 @@ export class OptionalAuthGuard implements CanActivate {
 
     try {
       const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
-      const user = await this.authService.getProfile(payload?.userId);
-      request['user'] = user;
+      if (payload?.userId && (!payload.type || payload.type === 'access')) {
+        const user = await this.authService.getProfile(payload.userId);
+        if (user?.isActive) {
+          request['user'] = user;
+        }
+      }
     } catch {
       // Ignore verification errors for optional auth
     }

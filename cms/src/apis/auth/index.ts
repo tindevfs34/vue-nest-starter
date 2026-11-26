@@ -36,9 +36,6 @@ export const authApi = {
   getProfile: (config?: AxiosRequestConfig): Promise<UserType> =>
     requestMethods.get<UserType>("/auth/profile", config),
 
-  logout: (refreshToken?: string): Promise<LogoutResponseType> =>
-    requestMethods.post<LogoutResponseType, RefreshTokenPayloadType>(
-      "/auth/logout",
-      refreshToken ? { refreshToken } : undefined,
-    ),
+  logout: (): Promise<LogoutResponseType> =>
+    requestMethods.post<LogoutResponseType>("/auth/logout"),
 };

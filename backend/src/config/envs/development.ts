@@ -13,6 +13,8 @@ export const config = {
   jwt: {
     secret: process.env.JWT_SECRET || 'dev_secret_key',
     expires_in: process.env.JWT_EXPIRES_IN || '1d',
+    refresh_secret: process.env.JWT_REFRESH_SECRET || 'dev_refresh_secret_key',
+    refresh_expires_in: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   },
   database: {
     type: 'mysql',

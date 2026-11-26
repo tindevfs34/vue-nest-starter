@@ -13,8 +13,8 @@ import { router } from "@/router";
 import { useAuthStore } from "@/stores/auth.store";
 import { HTTP_STATUS } from "@/common/constants";
 // Type
+import type { RefreshResponseType } from "@/types/auth.type";
 import type {
-  ApiResponseType,
   ApiErrorResponseType,
   StandardApiError,
   FileDownloadResultType,
@@ -22,6 +22,13 @@ import type {
 
 import { useToast } from "vue-toast-notification";
 const toast = useToast();
+
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
+
+/** Single-flight promise tránh gọi song song nhiều request /auth/refresh cùng lúc */
+let refreshPromise: Promise<RefreshResponseType> | null = null;
 
 /**
  * Transform raw AxiosError into a StandardApiError object.
@@ -36,8 +43,8 @@ function toStandardApiError(error: AxiosError): StandardApiError {
   const rawMessage = (responseData as any)?.message;
   let parsedMessage: string | undefined;
   if (Array.isArray(rawMessage)) {
-    parsedMessage = rawMessage.join('; ');
-  } else if (typeof rawMessage === 'string') {
+    parsedMessage = rawMessage.join("; ");
+  } else if (typeof rawMessage === "string") {
     parsedMessage = rawMessage;
   } else if (rawMessage) {
     parsedMessage = String(rawMessage);
@@ -65,9 +72,7 @@ function toStandardApiError(error: AxiosError): StandardApiError {
   // Fallback: construct from AxiosError
   const statusCode = error.response?.status || 0;
   const message =
-    parsedMessage ||
-    error.message ||
-    "An unexpected error occurred";
+    parsedMessage || error.message || "An unexpected error occurred";
 
   return {
     success: false,
@@ -96,12 +101,12 @@ class RequestMethods {
 
   private setupInterceptors(): void {
     this.apiInstance.interceptors.request.use(
-      this.handleRequestConfig,
-      this.handleRequestError,
+      this.handleRequestConfig.bind(this),
+      this.handleRequestError.bind(this),
     );
     this.apiInstance.interceptors.response.use(
-      this.handleResponseSuccess,
-      this.handleResponseError,
+      this.handleResponseSuccess.bind(this),
+      this.handleResponseError.bind(this),
     );
   }
 
@@ -109,14 +114,10 @@ class RequestMethods {
     config: InternalAxiosRequestConfig,
   ): InternalAxiosRequestConfig {
     const authStore = useAuthStore();
-    // Setup headers
     const headers = new AxiosHeaders(config.headers);
 
     const token = authStore.accessToken;
-    if (
-      token &&
-      token.trim() !== ""
-    ) {
+    if (token && token.trim() !== "") {
       headers.set("Authorization", `Bearer ${token.trim()}`);
     }
     config.headers = headers;
@@ -149,7 +150,7 @@ class RequestMethods {
     return response.data?.data;
   }
 
-  private handleResponseError(error: AxiosError): Promise<never> {
+  private async handleResponseError(error: AxiosError): Promise<any> {
     if (!error.response) {
       // Network error / timeout — no response from server
       const networkError: StandardApiError = {
@@ -165,9 +166,10 @@ class RequestMethods {
     }
 
     const { status } = error.response;
-    const requestUrl = error.config?.url || "";
+    const originalConfig = error.config as RetryableRequestConfig | undefined;
+    const requestUrl = originalConfig?.url || "";
 
-    // Ignore 401 on auth endpoints (login, logout, refresh) to prevent infinite recursive calls
+    // Ignore 401 auto-refresh on auth endpoints to prevent recursive calls
     const isAuthEndpoint =
       requestUrl.includes("/auth/login") ||
       requestUrl.includes("/auth/admin/login") ||
@@ -175,9 +177,54 @@ class RequestMethods {
       requestUrl.includes("/auth/refresh");
 
     if (status === HTTP_STATUS.UnAuthorized) {
+      const authStore = useAuthStore();
+
+      if (!isAuthEndpoint && originalConfig && !originalConfig._retry && authStore.refreshToken) {
+        originalConfig._retry = true;
+
+        try {
+          if (!refreshPromise) {
+            refreshPromise = axios
+              .post(`${import.meta.env.VITE_BASE_API}/auth/refresh`, {
+                refreshToken: authStore.refreshToken,
+              })
+              .then((res) => {
+                const tokens = res.data?.data as RefreshResponseType | undefined;
+                if (!tokens?.accessToken) {
+                  throw new Error("Invalid refresh token response");
+                }
+                authStore.saveSession({
+                  accessToken: tokens.accessToken,
+                  refreshToken: tokens.refreshToken,
+                });
+                return tokens;
+              })
+              .finally(() => {
+                refreshPromise = null;
+              });
+          }
+
+          const tokens = await refreshPromise;
+          const headers = new AxiosHeaders(originalConfig.headers);
+          headers.set("Authorization", `Bearer ${tokens.accessToken}`);
+          originalConfig.headers = headers;
+
+          return this.apiInstance(originalConfig);
+        } catch (refreshErr) {
+          await authStore.forceLogout();
+          const refreshStandardError =
+            refreshErr instanceof AxiosError
+              ? toStandardApiError(refreshErr)
+              : toStandardApiError(error);
+          if (refreshStandardError.message) {
+            toast.error(refreshStandardError.message);
+          }
+          return Promise.reject(refreshStandardError);
+        }
+      }
+
       if (!isAuthEndpoint) {
-        const authStore = useAuthStore();
-        authStore.logout();
+        await authStore.forceLogout();
       }
       const standardError = toStandardApiError(error);
       const isLogout = requestUrl.includes("/auth/logout");
@@ -274,7 +321,7 @@ class RequestMethods {
     } catch (error: any) {
       return {
         status: 500,
-        message: error.response.data?.message || "Thất bại",
+        message: error.response?.data?.message || "Thất bại",
       };
     }
   }

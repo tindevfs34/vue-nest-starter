@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { join } from 'path';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { DatabaseModule } from '@/database';
 
 // pipe
@@ -17,6 +18,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ValidationPipe } from './common/pipes/validation.pipe';
 
 import { AuthModule } from '@/modules/auth/auth.module';
+import { AUTH_MESSAGES } from '@/modules/auth/common/constants';
 import { AuditModule } from '@/modules/audit/audit.module';
 
 const uploadRoot = join(process.cwd(), 'public', 'uploads');
@@ -33,6 +35,17 @@ const uploadRoot = join(process.cwd(), 'public', 'uploads');
     ConfigModule.forRoot({
       isGlobal: true,
       load: [() => config],
+    }),
+
+    // Rate limiting
+    ThrottlerModule.forRoot({
+      errorMessage: AUTH_MESSAGES.TOO_MANY_REQUESTS,
+      throttlers: [
+        {
+          ttl: Number(process.env.RATE_LIMIT_TTL || 60) * 1000,
+          limit: Number(process.env.RATE_LIMIT_LIMIT || 100),
+        },
+      ],
     }),
 
     // Database connection
@@ -58,7 +71,7 @@ const uploadRoot = join(process.cwd(), 'public', 'uploads');
       }),
     }),
     AuthModule,
-    AuditModule
+    AuditModule,
   ],
   controllers: [AppController],
   providers: [
@@ -70,6 +83,5 @@ const uploadRoot = join(process.cwd(), 'public', 'uploads');
   ],
 })
 export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-  }
+  configure(_consumer: MiddlewareConsumer) {}
 }

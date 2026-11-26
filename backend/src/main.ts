@@ -1,10 +1,10 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { CustomResponseInterceptor } from '@/common/custom-response.interceptor';
-// Trigger NestJS reload
+
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AllExceptionsFilter } from './common/http-exception.filter';
-import { ValidationPipe } from './common/pipes/validation.pipe';
 
 import { WinstonModule } from 'nest-winston';
 import { transports, format } from 'winston';
@@ -18,7 +18,7 @@ import helmet from 'helmet';
 import { ConfigService } from '@nestjs/config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: WinstonModule.createLogger({
       transports: [
         new transports.DailyRotateFile({
@@ -58,11 +58,14 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
   const appConfig = configService.get('app');
 
+  if (process.env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+  }
+
   // Security
   app.use(helmet());
 
   app.setGlobalPrefix('api/v1');
-  app.useGlobalPipes(new ValidationPipe());
   app.useGlobalInterceptors(new CustomResponseInterceptor());
   app.useGlobalFilters(new AllExceptionsFilter());
 

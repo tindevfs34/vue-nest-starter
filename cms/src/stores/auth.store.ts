@@ -117,16 +117,19 @@ export const useAuthStore = defineStore("auth", {
     },
 
     async logout(): Promise<void> {
-      const tokenToInvalidate = this.refreshToken;
-
-      if (tokenToInvalidate) {
+      if (this.accessToken) {
         try {
-          await authApi.logout(tokenToInvalidate);
+          await authApi.logout();
         } catch {
           // Silent ignore API logout error to ensure client state is cleared
         }
       }
 
+      this.clearSession();
+      await router.push("/login");
+    },
+
+    async forceLogout(): Promise<void> {
       this.clearSession();
       await router.push("/login");
     },

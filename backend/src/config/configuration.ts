@@ -19,6 +19,7 @@ if (env === 'production') {
   const missingVars: string[] = [];
 
   if (!config.jwt?.secret) missingVars.push('JWT_SECRET');
+  if (!config.jwt?.refresh_secret) missingVars.push('JWT_REFRESH_SECRET');
   if (!config.database?.host) missingVars.push('DB_HOST');
   if (!config.database?.username) missingVars.push('DB_USERNAME');
   if (!config.database?.password) missingVars.push('DB_PASSWORD');
@@ -29,7 +30,7 @@ if (env === 'production') {
 
   if (missingVars.length > 0) {
     throw new Error(
-      `❌ Missing required environment variable for production: ${missingVars.join(', ')}`,
+      ` Missing required environment variable for production: ${missingVars.join(', ')}`,
     );
   }
 }

@@ -20,22 +20,23 @@ export interface JwtPayload {
   userId: string;
   email: string;
   roleName?: string;
+  type?: 'access';
+}
+
+export interface JwtRefreshPayload {
+  userId: string;
+  type: 'refresh';
 }
 
 export interface LoginResponse {
   info: ValidatedUser;
   accessToken: string;
-  refreshToken?: string;
-}
-
-export interface JwtRefreshPayload {
-  userId: string;
-  sessionId: string;
+  refreshToken: string;
 }
 
 export interface RefreshResponse {
   accessToken: string;
-  refreshToken?: string;
+  refreshToken: string;
 }
 
 export interface AuthenticatedRequest extends Request {
